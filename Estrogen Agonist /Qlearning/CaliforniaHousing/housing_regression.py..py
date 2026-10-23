@@ -1,11 +1,12 @@
 
+import pandas as pd
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
 from pathlib import Path
 import subprocess
+import sys
 
 from sklearn.datasets import fetch_california_housing
 from sklearn.model_selection import train_test_split
@@ -16,19 +17,29 @@ from sklearn.svm import SVR
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import r2_score
+from sklearn.inspection import permutation_importance
 
-# Load California Housing dataset
-housing = fetch_california_housing()
+# STEP 1: Load the dataset
+housing = fetch_california_housing(as_frame=True)
 
 X = housing.data
 y = housing.target
 
-# Split data into training and testing sets
-X_train, X_test, y_train, y_test = train_test_split(
+print("California Housing Dataset Loaded!")
+print("Dataset Shape:", X.shape)
+
+# STEP 2: Split the dataset
+# Keep test data separate from model selection
+X_train_val, X_test, y_train_val, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42
 )
 
-# Create the four regression models
+X_train, X_val, y_train, y_val = train_test_split(
+    X_train_val, y_train_val,
+    test_size=0.25, random_state=42
+)
+
+# STEP 3: Create machine learning models
 models = {
     "Linear Regression": LinearRegression(),
 
@@ -42,80 +53,147 @@ models = {
         n_jobs=-1
     ),
 
-    "Support Vector Regressor": make_pipeline(
+    "Support Vector Regression": make_pipeline(
         StandardScaler(),
         SVR()
     )
 }
 
-# Train and test each model
+# STEP 4: Train and compare models
 scores = {}
 
 for name, model in models.items():
-
-    print("Training:", name)
+    print("\nTraining:", name)
 
     model.fit(X_train, y_train)
+    predictions = model.predict(X_val)
 
-    predictions = model.predict(X_test)
-
-    score = r2_score(y_test, predictions)
-
+    score = r2_score(y_val, predictions)
     scores[name] = score
 
-    print(f"R² Score: {score:.4f}\n")
+    print(f"Validation R² Score: {score:.4f}")
 
-# Print model comparison
-print("\nFINAL MODEL COMPARISON")
+# STEP 5: Find the best model
+best_name = max(scores, key=scores.get)
+best_model = models[best_name]
 
-for name, score in scores.items():
-    print(f"{name}: {score:.4f}")
+print("\nBEST MODEL:", best_name)
 
-# Find best-performing model
-best_model = max(scores, key=scores.get)
+# Retrain using all training/validation data
+best_model.fit(X_train_val, y_train_val)
 
-print("\nBest Model:", best_model)
-print("Best R² Score:", round(scores[best_model], 4))
+# Predict on the separate test set
+y_pred = best_model.predict(X_test)
 
-# Create comparison graph
-plt.figure(figsize=(10, 6))
+test_score = r2_score(y_test, y_pred)
+print(f"Test R² Score: {test_score:.4f}")
 
-bars = plt.bar(
-    list(scores.keys()),
-    list(scores.values()),
-    color=["skyblue", "orange", "seagreen", "purple"]
+# Find output folder
+output_folder = Path(__file__).resolve().parent
+
+# STEP 6: Enhancement 1
+# Predicted vs Actual Prices
+
+actual_prices = y_test.to_numpy() * 100000
+predicted_prices = y_pred * 100000
+
+fig, ax = plt.subplots(figsize=(9, 6))
+
+ax.scatter(
+    actual_prices,
+    predicted_prices,
+    alpha=0.25,
+    color="steelblue",
+    s=12
 )
 
-plt.title("California Housing Model Comparison")
-plt.xlabel("Machine Learning Models")
-plt.ylabel("R² Score")
+minimum = min(actual_prices.min(), predicted_prices.min())
+maximum = max(actual_prices.max(), predicted_prices.max())
 
-plt.xticks(rotation=15, ha="right")
-
-for bar in bars:
-    height = bar.get_height()
-
-    plt.text(
-        bar.get_x() + bar.get_width() / 2,
-        height,
-        f"{height:.3f}",
-        ha="center",
-        va="bottom"
-    )
-
-plt.tight_layout()
-
-# Save the graph
-output_file = (
-    Path(__file__).resolve().parent
-    / "California_Housing_Model_Comparison.png"
+ax.plot(
+    [minimum, maximum],
+    [minimum, maximum],
+    "r--",
+    label="Perfect Prediction"
 )
 
-plt.savefig(output_file, dpi=300, format="png")
-plt.close()
+ax.set_title("Actual vs Predicted Housing Prices")
+ax.set_xlabel("Actual Housing Value ($)")
+ax.set_ylabel("Predicted Housing Value ($)")
+ax.legend()
+ax.grid(True, alpha=0.3)
 
-print("\nGraph saved successfully!")
-print("Saved to:", output_file)
+fig.tight_layout()
 
-# Automatically open graph on Mac
-subprocess.run(["open", str(output_file)])
+scatter_file = (
+    output_folder / "California_Actual_vs_Predicted.png"
+)
+
+fig.savefig(scatter_file, dpi=300, format="png")
+plt.close(fig)
+
+print("\nScatter plot saved successfully!")
+
+# STEP 7: Enhancement 2
+# Identify important features
+
+# Use a reproducible sample to keep calculation manageable
+X_sample = X_test.sample(
+    n=min(500, len(X_test)),
+    random_state=42
+)
+
+y_sample = y_test.loc[X_sample.index]
+
+importance = permutation_importance(
+    best_model,
+    X_sample,
+    y_sample,
+    n_repeats=3,
+    random_state=42,
+    scoring="r2"
+)
+
+feature_importance = pd.Series(
+    importance.importances_mean,
+    index=X.columns
+).sort_values()
+
+print("\nFEATURE IMPORTANCE:")
+print(feature_importance.sort_values(ascending=False))
+
+# Create feature importance graph
+fig, ax = plt.subplots(figsize=(10, 6))
+
+ax.barh(
+    feature_importance.index,
+    feature_importance.values,
+    color="seagreen"
+)
+
+ax.set_title("California Housing Feature Importance")
+ax.set_xlabel("Decrease in R² When Feature Is Shuffled")
+ax.set_ylabel("Housing Features")
+ax.grid(axis="x", alpha=0.3)
+
+fig.tight_layout()
+
+importance_file = (
+    output_folder / "California_Feature_Importance.png"
+)
+
+fig.savefig(importance_file, dpi=300, format="png")
+plt.close(fig)
+
+print("\nFeature importance graph saved successfully!")
+
+print("\nALL FILES SAVED:")
+print(scatter_file)
+print(importance_file)
+
+# STEP 8: Open images automatically on Mac
+if sys.platform == "darwin":
+    subprocess.run(["open", str(scatter_file)])
+    subprocess.run(["open", str(importance_file)])
+
+print("\nProgram completed successfully!")
