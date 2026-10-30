@@ -9,67 +9,59 @@ from tensorflow.keras.applications.vgg16 import (
     preprocess_input,
     decode_predictions
 )
-
 from tensorflow.keras.preprocessing.image import (
     load_img,
     img_to_array
 )
 
-# STEP 1: Select an image
-print("Choose an image to classify.")
-
+# STEP 1: Choose an image
 root = Tk()
 root.withdraw()
 root.attributes("-topmost", True)
 
-image_file = filedialog.askopenfilename(
+image_path = filedialog.askopenfilename(
     title="Select an Image",
     filetypes=[
-        ("Image files", "*.jpg *.jpeg *.png *.bmp"),
-        ("All files", "*.*")
+        ("Images", "*.jpg *.jpeg *.png *.bmp")
     ]
 )
 
 root.destroy()
 
-if not image_file:
+if not image_path:
     raise SystemExit("No image selected.")
 
-print("Selected image:", image_file)
+print("Selected image:", image_path)
 
-# STEP 2: Load and resize image
+# STEP 2: Load and resize to 224 x 224
 img = load_img(
-    image_file,
+    image_path,
     target_size=(224, 224),
     color_mode="rgb"
 )
 
-# STEP 3: Convert image to NumPy array
+# STEP 3: Convert to NumPy array
 img_array = img_to_array(img)
-print("Image array shape:", img_array.shape)
+print("Image shape:", img_array.shape)
 
 # STEP 4: Add batch dimension
 img_batch = np.expand_dims(img_array, axis=0)
 print("Batch shape:", img_batch.shape)
 
-# STEP 5: Preprocess image
+# STEP 5: Preprocess the image
 processed_img = preprocess_input(img_batch.copy())
 print("Preprocessed shape:", processed_img.shape)
 
-# STEP 6: Load the VGG16 model
+# STEP 6: Load VGG16 model
 print("\nLoading VGG16 model...")
 model = VGG16(weights="imagenet")
 print("Model loaded successfully!")
 
-# STEP 7: Make predictions
-predictions = model.predict(
-    processed_img,
-    verbose=0
-)
-
+# STEP 7: Make prediction
+predictions = model.predict(processed_img, verbose=0)
 print("Prediction shape:", predictions.shape)
 
-# STEP 8: Get the top 5 predictions
+# STEP 8: Decode top 5 predictions
 results = decode_predictions(predictions, top=5)[0]
 
 print("\n===== TOP 5 PREDICTIONS =====")
@@ -77,22 +69,20 @@ print("\n===== TOP 5 PREDICTIONS =====")
 for i, (class_id, label, score) in enumerate(results, 1):
     print(f"{i}. {label}: {score * 100:.2f}%")
 
-# STEP 9: Display the image
+# STEP 9: Display image
 best_label = results[0][1]
 best_score = results[0][2] * 100
 
 plt.figure(figsize=(7, 6))
 plt.imshow(img)
-
 plt.title(
     f"Prediction: {best_label}\n"
     f"Confidence: {best_score:.2f}%"
 )
-
 plt.axis("off")
 plt.tight_layout()
 
-# STEP 10: Save prediction image
+# STEP 10: Save result
 output_path = (
     Path(__file__).resolve().parent
     / "VGG16_Prediction.png"
@@ -101,5 +91,5 @@ output_path = (
 plt.savefig(output_path, dpi=200)
 plt.show()
 
-print("\nPrediction saved to:", output_path)
+print("\nImage saved to:", output_path)
 print("Image classification completed!")
