@@ -1,0 +1,6 @@
+,MedInc,HouseAge,AveRooms,AveBedrms,Population,AveOccup,Latitude,Longitude,Predicted_Price_USD
+Baseline,4.5,25.0,5.2,1.1,1200,2.8,34.05,-118.25,239253.00000000006
+Higher Income,7.0,25.0,5.2,1.1,1200,2.8,34.05,-118.25,373911.20999999996
+Lower Income,2.5,25.0,5.2,1.1,1200,2.8,34.05,-118.25,183211.00999999992
+Older Housing,4.5,45.0,5.2,1.1,1200,2.8,34.05,-118.25,243060.01000000007
+Different Location,4.5,25.0,5.2,1.1,1200,2.8,37.77,-122.42,282716.0
